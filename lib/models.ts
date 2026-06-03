@@ -35,10 +35,11 @@ const DEFAULTS: Record<string, { fast: string; reasoning: string }> = {
   google: { fast: "gemini-2.5-flash", reasoning: "gemini-2.5-flash" },
 };
 
-function model(kind: "fast" | "reasoning"): LanguageModel {
-  const d = DEFAULTS[PROVIDER] ?? DEFAULTS.google;
-  const override = kind === "fast" ? process.env.TRIAGE_FAST_MODEL : process.env.TRIAGE_MODEL;
-  const id = override ?? d[kind];
+const defaults = DEFAULTS[PROVIDER] ?? DEFAULTS.google;
+export const FAST_MODEL_ID = process.env.TRIAGE_FAST_MODEL ?? defaults.fast;
+export const REASONING_MODEL_ID = process.env.TRIAGE_MODEL ?? defaults.reasoning;
+
+function model(id: string): LanguageModel {
   switch (PROVIDER) {
     case "openai":
       return openai(id);
@@ -53,5 +54,5 @@ function model(kind: "fast" | "reasoning"): LanguageModel {
 export const ACTIVE_PROVIDER = PROVIDER;
 export const ACTIVE_KEY =
   PROVIDER === "openai" ? openaiKey : PROVIDER === "anthropic" ? anthropicKey : googleKey;
-export const FAST_MODEL = model("fast");
-export const REASONING_MODEL = model("reasoning");
+export const FAST_MODEL = model(FAST_MODEL_ID);
+export const REASONING_MODEL = model(REASONING_MODEL_ID);

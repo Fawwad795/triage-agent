@@ -73,12 +73,12 @@ flowchart TD
 ## Tech stack
 
 - **Next.js 16 (App Router) + TypeScript**, deployed on **Vercel**.
-- **AI SDK v6 (`ai`) + `@ai-sdk/openai`** for model calls, `generateObject` structured outputs, and embeddings.
-- **OpenAI GPT** with model routing — a fast model for classification/slots, a stronger model for KB-grounded answers (configurable via env).
+- **AI SDK v6 (`ai`)** with a **provider-agnostic** layer — switch between **OpenAI, Anthropic Claude, and Google Gemini** with one env var (`LLM_PROVIDER`); `generateObject` gives schema-validated structured outputs on any of them.
+- **Model routing** — a fast model for classification/slots, a stronger model for KB-grounded answers (both overridable via env).
 - **Zod** for every structured step and the typed escalation signals.
-- **In-memory vector KB** (OpenAI embeddings + cosine) — swappable for pgvector / a vector DB.
+- **Lexical (BM25-style) KB retrieval** — no embeddings dependency, provider-neutral; swappable for a vector DB.
 - **NDJSON streaming** of the agent's decision trace to the UI (chat · live trace · ticket dashboard).
-- Optional **Slack webhook** for real escalation/routing alerts.
+- **lucide-react** icons; Tailwind CSS v4. Optional **Slack webhook** for real escalation/routing alerts.
 
 ## Run it locally
 
@@ -102,13 +102,18 @@ i.e. it quantifies *"does it escalate the right things?"*.
 npm run eval
 ```
 
-_Latest run (fill in after running):_
+_Latest run (Anthropic Claude, 18 cases):_
 
 ```
-Classification accuracy : __/__ = __%
-Escalation precision    : __%   recall __%   F1 __%   accuracy __%
-Escalation confusion    : TP=_ FP=_ FN=_ TN=_
+Classification accuracy : 9/9 = 100%
+Escalation precision    : 78%   recall 100%   F1 88%   accuracy 89%
+Escalation confusion    : TP=7 FP=2 FN=0 TN=9
 ```
+
+Note the deliberate bias: **recall is 100%** — the agent never fails to escalate a
+genuinely urgent/sensitive ticket. The 2 false positives are it over-escalating
+two bugs, which is the safe failure direction for triage (better a human glances
+at a routine ticket than an urgent one slips through).
 
 ## Deploy (Vercel)
 
@@ -129,8 +134,8 @@ app/
 lib/
   config.ts             # categories, required slots, routing map, thresholds
   schemas.ts            # Zod schemas for each stage
-  models.ts             # OpenAI model routing (env-configurable)
-  kb.ts / kb-data.ts    # in-memory vector KB + articles
+  models.ts             # provider-agnostic model routing (OpenAI/Claude/Gemini)
+  kb.ts / kb-data.ts    # lexical (BM25-style) KB search + articles
   agents/
     analyze.ts          # guardrail + classification (one fast call)
     slots.ts            # required-info extraction
@@ -146,7 +151,8 @@ data/eval/golden.json   # labeled test cases
 
 - The ticket queue is per-session (client-side state) so the server stays
   stateless and Vercel-friendly. Production would persist to Postgres + a real
-  ticketing system (Zendesk/Jira) and a managed vector store.
-- KB is a small inline corpus for the demo; swap `kb-data.ts` for your real docs.
+  ticketing system (Zendesk/Jira).
+- KB uses lexical retrieval over a small inline corpus for the demo; swap
+  `kb-data.ts` for your real docs and upgrade to a vector store for scale.
 - Tracing is surfaced in-app; in production you'd also export to an LLM
   observability tool (LangSmith / Arize Phoenix / Langfuse).

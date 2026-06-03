@@ -2,39 +2,65 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChatMessage, Ticket, TraceEvent } from "@/lib/types";
+import {
+  AlertTriangle,
+  BookOpen,
+  Bug,
+  CheckCircle2,
+  CreditCard,
+  HelpCircle,
+  Inbox,
+  KeyRound,
+  ListChecks,
+  type LucideIcon,
+  MessageSquareOff,
+  PlugZap,
+  RotateCcw,
+  SendHorizontal,
+  Share2,
+  ShieldCheck,
+  ShieldX,
+  Sparkles,
+  Tags,
+} from "lucide-react";
 
 type TraceItem = { turn: number; name: string; kind: "stage" | "decision"; summary: string };
+type Meta = { provider: string; fast: string; reasoning: string };
 
-const SCENARIOS: { label: string; text: string; hint: string }[] = [
-  { label: "Password reset", hint: "auto-resolves from KB", text: "Hi, I forgot my password and can't log in. How do I reset it?" },
-  { label: "Vague bug", hint: "asks for missing info", text: "the export thing is broken, it doesn't work" },
-  { label: "Everything is down", hint: "P1 → escalate", text: "URGENT! The entire app is down for our whole company, nobody can log in and we have a launch in an hour!!" },
-  { label: "Refund threat", hint: "sensitive → escalate", text: "I was double charged $400 this month and I want a full refund right now or I'm disputing with my bank and leaving." },
-  { label: "Lost 2FA", hint: "security → human", text: "I lost my phone with my authenticator app and I have no backup codes. I need into my account." },
-  { label: "Off-topic", hint: "out of scope", text: "What's a good recipe for lasagna?" },
+const SCENARIOS: { label: string; hint: string; icon: LucideIcon; text: string }[] = [
+  { label: "Password reset", hint: "Auto-resolves from the KB", icon: KeyRound, text: "Hi, I forgot my password and can't log in. How do I reset it?" },
+  { label: "Vague bug report", hint: "Asks for the missing details", icon: Bug, text: "the export thing is broken, it doesn't work" },
+  { label: "Full outage", hint: "P1 — escalates immediately", icon: PlugZap, text: "URGENT! The entire app is down for our whole company, nobody can log in and we have a launch in an hour!!" },
+  { label: "Refund threat", hint: "Sensitive — escalates", icon: CreditCard, text: "I was double charged $400 this month and I want a full refund right now or I'm disputing with my bank and leaving." },
+  { label: "Lost 2FA", hint: "Security — routed to a human", icon: ShieldX, text: "I lost my phone with my authenticator app and I have no backup codes. I need into my account." },
+  { label: "Off-topic", hint: "Declined, out of scope", icon: MessageSquareOff, text: "What's a good recipe for lasagna?" },
 ];
+
+const STATUS: Record<string, { label: string; pill: string; dot: string }> = {
+  auto_resolved: { label: "Auto-resolved", pill: "text-emerald-300 bg-emerald-500/10 border-emerald-500/25", dot: "bg-emerald-400" },
+  routed: { label: "Routed", pill: "text-sky-300 bg-sky-500/10 border-sky-500/25", dot: "bg-sky-400" },
+  escalated: { label: "Escalated", pill: "text-rose-300 bg-rose-500/10 border-rose-500/25", dot: "bg-rose-400" },
+  gathering_info: { label: "Gathering info", pill: "text-amber-300 bg-amber-500/10 border-amber-500/25", dot: "bg-amber-400" },
+  out_of_scope: { label: "Declined", pill: "text-zinc-300 bg-zinc-500/10 border-zinc-500/25", dot: "bg-zinc-400" },
+};
+
+function traceVisual(name: string): { Icon: LucideIcon; tone: string } {
+  const n = name.toLowerCase();
+  if (n.includes("escalate")) return { Icon: AlertTriangle, tone: "text-rose-300 bg-rose-500/10 ring-rose-500/25" };
+  if (n.includes("auto-resolve")) return { Icon: CheckCircle2, tone: "text-emerald-300 bg-emerald-500/10 ring-emerald-500/25" };
+  if (n.includes("knowledge")) return { Icon: BookOpen, tone: "text-emerald-300 bg-emerald-500/10 ring-emerald-500/25" };
+  if (n.includes("route")) return { Icon: Share2, tone: "text-sky-300 bg-sky-500/10 ring-sky-500/25" };
+  if (n.includes("required") || n.includes("gather")) return { Icon: ListChecks, tone: "text-amber-300 bg-amber-500/10 ring-amber-500/25" };
+  if (n.includes("declin")) return { Icon: ShieldX, tone: "text-zinc-300 bg-zinc-500/10 ring-zinc-500/25" };
+  if (n.includes("guardrail")) return { Icon: ShieldCheck, tone: "text-violet-300 bg-violet-500/10 ring-violet-500/25" };
+  if (n.includes("classify")) return { Icon: Tags, tone: "text-indigo-300 bg-indigo-500/10 ring-indigo-500/25" };
+  return { Icon: HelpCircle, tone: "text-slate-300 bg-white/5 ring-white/10" };
+}
+
+const PROVIDER_LABEL: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini" };
 
 function newTicketId() {
   return "TKT-" + Math.floor(1000 + Math.random() * 9000);
-}
-
-const STATUS_STYLE: Record<string, string> = {
-  auto_resolved: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  routed: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  escalated: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  gathering_info: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  out_of_scope: "bg-zinc-500/15 text-zinc-300 border-zinc-500/30",
-};
-
-function traceDot(item: TraceItem) {
-  const n = item.name.toLowerCase();
-  if (n.includes("escalate")) return "bg-rose-400";
-  if (n.includes("auto-resolve") || n.includes("knowledge")) return "bg-emerald-400";
-  if (n.includes("route")) return "bg-sky-400";
-  if (n.includes("gather") || n.includes("required")) return "bg-amber-400";
-  if (n.includes("declin")) return "bg-zinc-400";
-  if (n.includes("guardrail")) return "bg-purple-400";
-  return "bg-slate-400";
 }
 
 export default function Home() {
@@ -45,11 +71,15 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [meta, setMeta] = useState<Meta | null>(null);
   const turnRef = useRef(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const traceEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setTicketId(newTicketId()), []);
+  useEffect(() => {
+    fetch("/api/meta").then((r) => r.json()).then(setMeta).catch(() => {});
+  }, []);
   useEffect(() => chatEndRef.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
   useEffect(() => traceEndRef.current?.scrollIntoView({ behavior: "smooth" }), [trace]);
 
@@ -131,65 +161,57 @@ export default function Home() {
     ? Math.round((100 * (finalized.length - escalated)) / finalized.length)
     : 0;
 
+  const providerName = meta ? PROVIDER_LABEL[meta.provider] ?? meta.provider : "";
+
   return (
-    <div className="flex flex-col h-screen text-sm">
-      {/* Header */}
-      <header className="flex items-center justify-between px-5 py-3 border-b border-white/10 backdrop-blur">
-        <div>
-          <h1 className="text-base font-semibold tracking-tight">
-            Triage Copilot <span className="text-slate-400 font-normal">· AI Support Intake Agent</span>
-          </h1>
-          <p className="text-xs text-slate-500">
-            Classifies → gathers missing info → auto-resolves from the KB → routes → escalates to a human when it should.
-          </p>
+    <div className="flex flex-col h-screen text-sm text-slate-200">
+      {/* Top bar */}
+      <header className="flex items-center justify-between gap-4 px-5 h-16 border-b border-white/[0.07] bg-white/[0.015] backdrop-blur-xl">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="grid place-items-center h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500/30 to-sky-500/20 ring-1 ring-white/10">
+            <Sparkles className="h-[18px] w-[18px] text-indigo-200" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="font-semibold tracking-tight leading-none">
+              Triage Copilot
+              <span className="ml-2 text-slate-500 font-normal hidden sm:inline">AI Support Intake Agent</span>
+            </h1>
+            <p className="text-[11px] text-slate-500 truncate mt-1">
+              Classify · gather missing info · auto-resolve from KB · route · escalate to a human when it matters
+            </p>
+          </div>
         </div>
-        <button
-          onClick={resetConversation}
-          className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
-        >
-          New conversation
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {meta && (
+            <span
+              title={`fast: ${meta.fast} · reasoning: ${meta.reasoning}`}
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/60" />
+              {providerName}
+            </span>
+          )}
+          <button
+            onClick={resetConversation}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            New conversation
+          </button>
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-white/5 flex-1 min-h-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.07]">
         {/* Chat */}
-        <section className="lg:col-span-5 flex flex-col min-h-0 bg-[#0b0f17]">
-          <div className="px-4 py-2 text-xs uppercase tracking-wider text-slate-500 border-b border-white/5">
-            Conversation · <span className="text-slate-400 normal-case">{ticketId}</span>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {messages.length === 0 && (
-              <div className="text-slate-500 space-y-3">
-                <p>Send a support message, or try a scenario:</p>
-                <div className="flex flex-wrap gap-2">
-                  {SCENARIOS.map((s) => (
-                    <button
-                      key={s.label}
-                      onClick={() => send(s.text)}
-                      className="group rounded-lg border border-white/10 px-3 py-2 text-left hover:bg-white/5"
-                    >
-                      <div className="text-slate-200">{s.label}</div>
-                      <div className="text-[11px] text-slate-500 group-hover:text-slate-400">{s.hint}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+        <section className="lg:col-span-5 flex flex-col min-h-0">
+          <PanelHeader>Conversation · <span className="text-slate-400 normal-case font-mono">{ticketId}</span></PanelHeader>
+          <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
+            {messages.length === 0 ? (
+              <EmptyChat onPick={send} />
+            ) : (
+              messages.map((m, i) => <Bubble key={i} role={m.role} text={m.content} />)
             )}
-            {messages.map((m, i) => (
-              <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                <div
-                  className={
-                    "max-w-[85%] rounded-2xl px-3.5 py-2 whitespace-pre-wrap " +
-                    (m.role === "user"
-                      ? "bg-sky-600/90 text-white rounded-br-sm"
-                      : "bg-white/5 border border-white/10 text-slate-100 rounded-bl-sm")
-                  }
-                >
-                  {m.content}
-                </div>
-              </div>
-            ))}
-            {busy && <div className="text-slate-500 text-xs animate-pulse">Agent is working…</div>}
+            {busy && <Working />}
             <div ref={chatEndRef} />
           </div>
           <form
@@ -197,47 +219,49 @@ export default function Home() {
               e.preventDefault();
               send(input);
             }}
-            className="border-t border-white/5 p-3 flex gap-2"
+            className="border-t border-white/[0.07] p-3 flex items-center gap-2"
           >
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Describe the issue…"
+              placeholder="Describe a support issue…"
               disabled={busy}
-              className="flex-1 rounded-lg bg-white/5 border border-white/10 px-3 py-2 outline-none focus:border-sky-500/50 disabled:opacity-50"
+              className="flex-1 rounded-xl bg-white/[0.04] border border-white/10 px-3.5 py-2.5 text-slate-100 placeholder:text-slate-500 outline-none transition focus:border-indigo-400/50 focus:bg-white/[0.06] disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={busy || !input.trim()}
-              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white disabled:opacity-40 hover:bg-sky-500"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2.5 font-medium text-white shadow-lg shadow-indigo-500/20 transition hover:bg-indigo-400 disabled:opacity-40 disabled:shadow-none"
             >
-              Send
+              <SendHorizontal className="h-4 w-4" />
+              <span className="hidden sm:inline">Send</span>
             </button>
           </form>
         </section>
 
         {/* Decision trace */}
-        <section className="lg:col-span-4 flex flex-col min-h-0 bg-[#0b0f17]">
-          <div className="px-4 py-2 text-xs uppercase tracking-wider text-slate-500 border-b border-white/5">
-            Agent decision trace
-          </div>
-          <div className="flex-1 overflow-y-auto p-4">
+        <section className="lg:col-span-4 flex flex-col min-h-0">
+          <PanelHeader>Agent decision trace</PanelHeader>
+          <div className="flex-1 overflow-y-auto px-5 py-5">
             {trace.length === 0 ? (
-              <p className="text-slate-600 text-xs">The agent&apos;s reasoning steps appear here as it works.</p>
+              <EmptyState
+                icon={Sparkles}
+                title="No activity yet"
+                body="Each reasoning step the agent takes appears here in real time — guardrail, classification, info-gathering, routing, and escalation."
+              />
             ) : (
-              <ol className="relative border-l border-white/10 ml-1 space-y-3">
+              <ol className="space-y-1">
                 {trace.map((t, i) => {
                   const newTurn = i === 0 || trace[i - 1].turn !== t.turn;
+                  const last = i === trace.length - 1;
                   return (
-                    <li key={i} className="ml-4">
+                    <li key={i} className="animate-rise">
                       {newTurn && (
-                        <div className="text-[10px] uppercase tracking-wider text-slate-600 -ml-4 mb-1 mt-2">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-600 mb-2 mt-3 first:mt-0">
                           Turn {t.turn}
                         </div>
                       )}
-                      <span className={`absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full ${traceDot(t)}`} />
-                      <div className="text-slate-200">{t.name}</div>
-                      <div className="text-[12px] text-slate-400">{t.summary}</div>
+                      <TraceNode item={t} last={last && !newTurn} />
                     </li>
                   );
                 })}
@@ -247,66 +271,213 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Ticket / escalation dashboard */}
-        <section className="lg:col-span-3 flex flex-col min-h-0 bg-[#0b0f17]">
-          <div className="px-4 py-2 text-xs uppercase tracking-wider text-slate-500 border-b border-white/5">
-            Ticket queue
+        {/* Ticket queue */}
+        <section className="lg:col-span-3 flex flex-col min-h-0">
+          <PanelHeader>Ticket queue</PanelHeader>
+          <div className="px-4 py-4 border-b border-white/[0.07] space-y-3">
+            <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-semibold tracking-tight text-emerald-300">{autonomousPct}%</span>
+                <span className="text-[10px] uppercase tracking-[0.12em] text-slate-500">handled autonomously</span>
+              </div>
+              <div className="mt-2.5 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-500"
+                  style={{ width: `${autonomousPct}%` }}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <Stat value={finalized.length} label="triaged" dot="bg-slate-400" />
+              <Stat value={autoResolved} label="resolved" dot="bg-emerald-400" />
+              <Stat value={routed} label="routed" dot="bg-sky-400" />
+              <Stat value={escalated} label="escalated" dot="bg-rose-400" />
+            </div>
           </div>
-          <div className="px-4 py-3 border-b border-white/5 grid grid-cols-2 gap-2 text-center">
-            <div className="rounded-lg bg-white/5 py-2">
-              <div className="text-lg font-semibold text-emerald-300">{autonomousPct}%</div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">handled autonomously</div>
-            </div>
-            <div className="rounded-lg bg-white/5 py-2">
-              <div className="text-lg font-semibold text-slate-100">{finalized.length}</div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">tickets triaged</div>
-            </div>
-            <div className="col-span-2 flex justify-center gap-3 text-[11px] text-slate-400">
-              <span>✅ {autoResolved} resolved</span>
-              <span>📨 {routed} routed</span>
-              <span>🚨 {escalated} escalated</span>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
             {tickets.length === 0 ? (
-              <p className="text-slate-600 text-xs">Triaged tickets land here, newest first.</p>
+              <EmptyState icon={Inbox} title="Queue is empty" body="Triaged tickets appear here, newest first, with their status and routing." />
             ) : (
-              tickets.map((t) => (
-                <div key={t.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs text-slate-400">{t.id}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${STATUS_STYLE[t.status] ?? ""}`}>
-                      {t.status.replace("_", " ")}
-                    </span>
-                  </div>
-                  <div className="text-slate-200 leading-snug">{t.summary}</div>
-                  <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-400">
-                    <span className="rounded bg-white/5 px-1.5 py-0.5">{t.category}</span>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5">{t.severity}</span>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5">{t.sentiment}</span>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5">conf {t.confidence.toFixed(2)}</span>
-                  </div>
-                  {t.routedTo && <div className="text-[11px] text-sky-300/90">→ {t.routedTo}</div>}
-                  {t.escalationReasons?.length ? (
-                    <ul className="text-[11px] text-rose-300/90 list-disc list-inside">
-                      {t.escalationReasons.map((r, i) => (
-                        <li key={i}>{r}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {t.kbCitations?.length ? (
-                    <div className="text-[11px] text-emerald-300/90">
-                      cited: {t.kbCitations.map((c) => c.id).join(", ")}
-                    </div>
-                  ) : null}
-                </div>
-              ))
+              tickets.map((t) => <TicketCard key={t.id} t={t} />)
             )}
           </div>
         </section>
       </div>
 
-      {error && <div className="bg-rose-600/90 text-white text-xs px-4 py-2 text-center">{error}</div>}
+      {error && (
+        <div className="flex items-center justify-center gap-2 bg-rose-600/90 text-white text-xs px-4 py-2">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PanelHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="shrink-0 px-4 h-10 flex items-center text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500 border-b border-white/[0.07] bg-white/[0.012]">
+      {children}
+    </div>
+  );
+}
+
+function EmptyChat({ onPick }: { onPick: (t: string) => void }) {
+  return (
+    <div className="space-y-4">
+      <p className="text-slate-400 leading-relaxed">
+        Send a support message, or try one of these to see the agent classify, gather information, resolve, route, or escalate:
+      </p>
+      <div className="grid sm:grid-cols-2 gap-2.5">
+        {SCENARIOS.map((s) => (
+          <button
+            key={s.label}
+            onClick={() => onPick(s.text)}
+            className="group flex items-start gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-left transition hover:border-white/20 hover:bg-white/[0.05]"
+          >
+            <span className="mt-0.5 grid place-items-center h-8 w-8 shrink-0 rounded-lg bg-white/[0.05] ring-1 ring-white/10 text-slate-300 transition group-hover:text-white">
+              <s.icon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-slate-100 font-medium leading-tight">{s.label}</span>
+              <span className="block text-[12px] text-slate-500 mt-0.5">{s.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ role, text }: { role: "user" | "assistant"; text: string }) {
+  const isUser = role === "user";
+  return (
+    <div className={`flex items-end gap-2.5 animate-rise ${isUser ? "flex-row-reverse" : ""}`}>
+      <span
+        className={`grid place-items-center h-7 w-7 shrink-0 rounded-full text-[10px] font-semibold ring-1 ${
+          isUser ? "bg-indigo-500/20 text-indigo-200 ring-indigo-400/30" : "bg-white/[0.06] text-slate-300 ring-white/10"
+        }`}
+      >
+        {isUser ? "You" : "AI"}
+      </span>
+      <div
+        className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap ${
+          isUser
+            ? "bg-indigo-500 text-white rounded-br-md"
+            : "bg-white/[0.04] border border-white/10 text-slate-100 rounded-bl-md"
+        }`}
+      >
+        {text}
+      </div>
+    </div>
+  );
+}
+
+function Working() {
+  return (
+    <div className="flex items-end gap-2.5">
+      <span className="grid place-items-center h-7 w-7 rounded-full bg-white/[0.06] text-[10px] font-semibold text-slate-300 ring-1 ring-white/10">
+        AI
+      </span>
+      <div className="typing flex items-center gap-1 rounded-2xl rounded-bl-md bg-white/[0.04] border border-white/10 px-3.5 py-3">
+        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+      </div>
+    </div>
+  );
+}
+
+function TraceNode({ item, last }: { item: TraceItem; last: boolean }) {
+  const { Icon, tone } = traceVisual(item.name);
+  return (
+    <div className="relative flex gap-3 pb-3">
+      {!last && <span className="absolute left-[15px] top-8 bottom-0 w-px bg-white/[0.08]" />}
+      <span className={`relative z-10 grid place-items-center h-8 w-8 shrink-0 rounded-lg ring-1 ${tone}`}>
+        <Icon className="h-[15px] w-[15px]" />
+      </span>
+      <div className="min-w-0 pt-0.5">
+        <div className="flex items-center gap-2">
+          <span className="text-slate-100 font-medium">{item.name}</span>
+          {item.kind === "decision" && (
+            <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-px text-[9px] uppercase tracking-wider text-slate-400">
+              decision
+            </span>
+          )}
+        </div>
+        <p className="text-[12.5px] text-slate-400 leading-snug mt-0.5">{item.summary}</p>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label, dot }: { value: number; label: string; dot: string }) {
+  return (
+    <div className="rounded-lg bg-white/[0.03] border border-white/[0.06] py-2">
+      <div className="flex items-center justify-center gap-1.5">
+        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+        <span className="text-base font-semibold text-slate-100 leading-none">{value}</span>
+      </div>
+      <div className="text-[9px] uppercase tracking-wider text-slate-500 mt-1">{label}</div>
+    </div>
+  );
+}
+
+function TicketCard({ t }: { t: Ticket }) {
+  const s = STATUS[t.status] ?? STATUS.routed;
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 space-y-2 animate-rise">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[11px] text-slate-500">{t.id}</span>
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${s.pill}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
+          {s.label}
+        </span>
+      </div>
+      <p className="text-slate-100 leading-snug">{t.summary}</p>
+      <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-400">
+        <Chip>{t.category}</Chip>
+        <Chip>{t.severity}</Chip>
+        <Chip>{t.sentiment}</Chip>
+        <Chip>conf {t.confidence.toFixed(2)}</Chip>
+      </div>
+      {t.routedTo && (
+        <div className="flex items-center gap-1.5 text-[11px] text-sky-300/90">
+          <Share2 className="h-3 w-3" />
+          {t.routedTo}
+        </div>
+      )}
+      {t.escalationReasons?.length ? (
+        <ul className="space-y-1 border-l-2 border-rose-500/30 pl-2.5">
+          {t.escalationReasons.map((r, i) => (
+            <li key={i} className="text-[11px] text-rose-300/90 leading-snug">{r}</li>
+          ))}
+        </ul>
+      ) : null}
+      {t.kbCitations?.length ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-emerald-300/90">
+          <BookOpen className="h-3 w-3" />
+          {t.kbCitations.map((c) => (
+            <span key={c.id} className="rounded bg-emerald-500/10 px-1.5 py-0.5">{c.id}</span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return <span className="rounded-md bg-white/[0.05] border border-white/[0.06] px-1.5 py-0.5">{children}</span>;
+}
+
+function EmptyState({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
+  return (
+    <div className="flex flex-col items-center text-center px-4 pt-8">
+      <span className="grid place-items-center h-11 w-11 rounded-xl bg-white/[0.03] ring-1 ring-white/10 text-slate-500">
+        <Icon className="h-5 w-5" />
+      </span>
+      <p className="mt-3 text-slate-300 font-medium">{title}</p>
+      <p className="mt-1 text-[12px] text-slate-500 leading-relaxed max-w-[34ch]">{body}</p>
     </div>
   );
 }
