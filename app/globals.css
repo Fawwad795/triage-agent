@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: `dark:` utilities apply when <html> has .dark */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  --background: #f4f6fb;
+  --foreground: #0f172a;
+}
+
+.dark {
   --background: #090c13;
   --foreground: #e7eaf1;
 }
@@ -14,13 +22,20 @@
 
 body {
   background:
-    radial-gradient(1100px 640px at 100% -18%, rgba(99, 102, 241, 0.10), transparent 60%),
-    radial-gradient(820px 520px at -12% 116%, rgba(56, 189, 248, 0.07), transparent 55%),
+    radial-gradient(1100px 640px at 100% -18%, rgba(99, 102, 241, 0.07), transparent 60%),
+    radial-gradient(820px 520px at -12% 116%, rgba(56, 189, 248, 0.06), transparent 55%),
     var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+.dark body {
+  background:
+    radial-gradient(1100px 640px at 100% -18%, rgba(99, 102, 241, 0.10), transparent 60%),
+    radial-gradient(820px 520px at -12% 116%, rgba(56, 189, 248, 0.07), transparent 55%),
+    var(--background);
 }
 
 @keyframes rise {
@@ -39,8 +54,12 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
 }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.2); border-radius: 9999px; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.35); }
+*::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 9999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise, .typing > span { animation: none; }
+}
