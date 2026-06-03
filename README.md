@@ -1,36 +1,151 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Triage Copilot — AI Support Intake Agent
 
-## Getting Started
+An **agentic** support-desk triage bot for an IT/SaaS product. It reads an incoming
+request, **classifies** it, **gathers any missing information** conversationally,
+**auto-resolves** common issues from a knowledge base with citations, **routes**
+clear-cut tickets to the right team, and **escalates to a human** the moment a
+request is urgent, sensitive, ambiguous, or hostile — packaging full context on
+the way out.
 
-First, run the development server:
+Built for the Rayn "Workflow Automation" case study: handle ~80% of the triage
+workflow autonomously, escalate the rest with judgment.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+> Live demo: _add your Vercel URL here_
+
+---
+
+## The problem & the user
+
+Support teams hand-sort every inbound ticket. Most are routine (password resets,
+"how do I…", billing questions) and could be resolved or routed without a human —
+but they sit in the same queue as the genuinely urgent ones (a P1 outage, a
+security report, an angry customer threatening to churn), so urgent issues get
+buried and response times slip.
+
+- **Primary user:** the support / triage lead and Tier-1 agents who currently
+  triage by hand.
+- **Secondary user:** the customer, who gets an instant correct answer or a fast,
+  well-informed hand-off instead of waiting in a queue.
+
+The agent automates the **triage** workflow (classify → gather → resolve/route →
+escalate), not the human expertise — that's exactly what it escalates.
+
+## Architecture
+
+A supervisor-style pipeline of specialized steps. Each step is a small,
+schema-validated unit; the escalation decision is **deterministic rules over the
+triage signals**, so "when to involve a human" is auditable rather than a black box.
+
+```mermaid
+flowchart TD
+  U[Incoming message] --> G{Guardrail<br/>scope · abuse · injection · PII}
+  G -- out of scope / injection --> D[Refuse safely · no ticket]
+  G -- ok --> C[Classify<br/>category · severity · sentiment · confidence]
+  C --> E{Escalation gate}
+  E -- P1/P2 · sensitive · churn · low-confidence<br/>· abusive · asks-for-human --> H[[Escalate to human queue<br/>+ context packet]]
+  E -- routine --> S{Required info complete?}
+  S -- missing --> Q[Ask ONLY for missing fields] --> U
+  S -- complete --> K{KB-eligible category?}
+  K -- yes --> R{Confident KB answer?}
+  R -- yes --> A[Auto-resolve with citations]
+  R -- no --> RT[Route to right team<br/>+ context packet]
+  K -- no --> RT
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### What it decides autonomously vs. escalates
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Autonomous (~80%) | Escalated to a human (~20%) |
+| --- | --- |
+| Classification, severity, sentiment, confidence | P1 / P2 (outage, security, data loss) |
+| Asking only for missing required fields | Sensitive actions (refund, deletion, security, legal) |
+| KB auto-resolution of common issues (cited) | Churn / legal / PR risk, or an angry customer |
+| Routing clear-cut tickets to the right team | Low classification confidence (`< 0.55`) |
+| Building the context packet for handoff | Repeated failure to gather required info |
+| Refusing out-of-scope / prompt-injection safely | User explicitly asks for a human; abusive content |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Graceful failure
 
-## Learn More
+- **Out of scope / prompt injection** → refused safely; instructions never disclosed; no ticket created.
+- **Messy / vague input** → the agent asks targeted follow-ups; after `maxFollowupRounds` it escalates with partial info instead of looping.
+- **No confident KB answer** → it abstains (never invents a fix) and routes to a human.
+- **Schema-validated** every step (Zod), so malformed model output is caught, not propagated.
 
-To learn more about Next.js, take a look at the following resources:
+## Tech stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Next.js 16 (App Router) + TypeScript**, deployed on **Vercel**.
+- **AI SDK v6 (`ai`) + `@ai-sdk/openai`** for model calls, `generateObject` structured outputs, and embeddings.
+- **OpenAI GPT** with model routing — a fast model for classification/slots, a stronger model for KB-grounded answers (configurable via env).
+- **Zod** for every structured step and the typed escalation signals.
+- **In-memory vector KB** (OpenAI embeddings + cosine) — swappable for pgvector / a vector DB.
+- **NDJSON streaming** of the agent's decision trace to the UI (chat · live trace · ticket dashboard).
+- Optional **Slack webhook** for real escalation/routing alerts.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run it locally
 
-## Deploy on Vercel
+```bash
+npm install
+cp .env.example .env.local   # add your OPENAI_API_KEY
+npm run dev                  # http://localhost:3000
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Use the one-click scenario buttons (password reset, vague bug, outage, refund
+threat, lost 2FA, off-topic) or type your own message, and watch the decision
+trace and ticket queue update live.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Evaluate it
+
+A labeled golden set of messy tickets lives in `data/eval/golden.json`. The
+harness reports classification accuracy and escalation precision/recall/F1 —
+i.e. it quantifies *"does it escalate the right things?"*.
+
+```bash
+npm run eval
+```
+
+_Latest run (fill in after running):_
+
+```
+Classification accuracy : __/__ = __%
+Escalation precision    : __%   recall __%   F1 __%   accuracy __%
+Escalation confusion    : TP=_ FP=_ FN=_ TN=_
+```
+
+## Deploy (Vercel)
+
+```bash
+npm i -g vercel
+vercel                          # link & deploy a preview
+vercel env add OPENAI_API_KEY   # (and optional TRIAGE_MODEL / SLACK_WEBHOOK_URL)
+vercel --prod
+```
+
+## Project structure
+
+```
+app/
+  page.tsx              # chat · live decision trace · ticket dashboard
+  api/chat/route.ts     # runs the orchestrator, streams NDJSON trace events
+lib/
+  config.ts             # categories, required slots, routing map, thresholds
+  schemas.ts            # Zod schemas for each stage
+  models.ts             # OpenAI model routing (env-configurable)
+  kb.ts / kb-data.ts    # in-memory vector KB + articles
+  agents/
+    analyze.ts          # guardrail + classification (one fast call)
+    slots.ts            # required-info extraction
+    kb-resolve.ts       # KB-grounded auto-resolution (abstains if unsure)
+    decide.ts           # deterministic escalation gate + routing
+    respond.ts          # the user-facing reply
+    orchestrator.ts     # the decision flow, emits the trace
+scripts/eval.ts         # offline evaluation against the golden set
+data/eval/golden.json   # labeled test cases
+```
+
+## Limitations & production notes
+
+- The ticket queue is per-session (client-side state) so the server stays
+  stateless and Vercel-friendly. Production would persist to Postgres + a real
+  ticketing system (Zendesk/Jira) and a managed vector store.
+- KB is a small inline corpus for the demo; swap `kb-data.ts` for your real docs.
+- Tracing is surfaced in-app; in production you'd also export to an LLM
+  observability tool (LangSmith / Arize Phoenix / Langfuse).
