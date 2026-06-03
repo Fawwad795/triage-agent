@@ -10,7 +10,7 @@ the way out.
 Built for the Rayn "Workflow Automation" case study: handle ~80% of the triage
 workflow autonomously, escalate the rest with judgment.
 
-> Live demo: _add your Vercel URL here_
+> Live demo: https://triage-agent-opal.vercel.app
 
 ---
 
@@ -84,7 +84,7 @@ flowchart TD
 
 ```bash
 npm install
-cp .env.example .env.local   # add your OPENAI_API_KEY
+cp .env.example .env.local   # set LLM_PROVIDER and your API key
 npm run dev                  # http://localhost:3000
 ```
 
@@ -115,7 +115,8 @@ Escalation confusion    : TP=_ FP=_ FN=_ TN=_
 ```bash
 npm i -g vercel
 vercel                          # link & deploy a preview
-vercel env add OPENAI_API_KEY   # (and optional TRIAGE_MODEL / SLACK_WEBHOOK_URL)
+vercel env add LLM_PROVIDER production
+vercel env add ANTHROPIC_API_KEY production   # or OPENAI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY
 vercel --prod
 ```
 
