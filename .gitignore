@@ -40,3 +40,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local / agent docs (not for the public repo)
+AGENTS.md
+CLAUDE.md
+WRITEUP.md
