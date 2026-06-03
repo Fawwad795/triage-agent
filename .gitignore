@@ -45,5 +45,6 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 WRITEUP.md
+WRITEUP.tex
 
 .vercel

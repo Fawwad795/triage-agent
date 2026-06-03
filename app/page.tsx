@@ -192,7 +192,7 @@ export default function Home() {
               <span className="ml-2 text-slate-500 font-normal hidden sm:inline">AI Support Intake Agent</span>
             </h1>
             <p className="text-[11px] text-slate-500 truncate mt-1">
-              Classify · gather missing info · auto-resolve from KB · route · escalate to a human when it matters
+              Classify · gather missing info · auto-resolve from knowledge-base (KB) · route · escalate to a human when it matters
             </p>
           </div>
         </div>
